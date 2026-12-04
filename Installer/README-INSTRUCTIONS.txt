@@ -10,6 +10,8 @@ The files in this folder have Spanish names. In English:
   Desinstalar-Rane-SL3.command  -> Uninstall
   Panel-Control-SL3.command     -> Control panel
   Firmware-SL3.command          -> Firmware update
+  Diagnostico-Rane-SL3.command  -> Diagnostic
+  Pruebas-Rane-SL3.command      -> Tests (the test kit)
   LEEME-INSTRUCCIONES.txt       -> these instructions, in Spanish
 
 The commands and the installer speak English or Spanish, following your
@@ -66,6 +68,9 @@ Mac's language (System Settings -> General -> Language & Region).
 - Desinstalar-Rane-SL3.command -> (Uninstall) The uninstaller: removes the
                                   driver and its components, if you want to
                                   uninstall it.
+- Diagnostico-Rane-SL3.command -> (Diagnostic) Writes one text file on your
+                                  Desktop, to attach to a bug report.
+- Pruebas-Rane-SL3.command     -> (Tests) The test kit (section 6).
 - LEEME-INSTRUCCIONES.txt      -> These instructions, in Spanish.
 - README-INSTRUCTIONS.txt      -> These instructions, in English.
 
@@ -131,6 +136,22 @@ uninstaller), in this folder.
   provides one (the menu bar, the volume keys and Audio MIDI Setup). It
   affects everything played through the SL3, Serato's decks included: if
   they sound quiet, check the SL3's volume.
+
+6. HELPING TO TEST THE DRIVER
+-----------------------------
+The driver has been tested on one SL3. You can help by running the test
+kit on yours (never before a gig):
+1. Install the driver (section 3), connect the SL3, and keep your mixer's
+   levels low.
+2. Double-click "Pruebas-Rane-SL3.command" (tests). It checks the driver
+   by itself, then asks a few short questions (press ENTER alone to skip
+   one). It takes about 10 minutes.
+3. At the end, a zip of results appears on your Desktop. Open a new issue
+   with the "SL 3 test results" form, attach the zip, and send it:
+   https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver/issues/new/choose
+For a problem, "Diagnostico-Rane-SL3.command" (diagnostic) writes one text
+file on your Desktop: attach it to a "Bug report" issue. Neither keeps
+names, serial numbers or personal files.
 
 ========================================================================
   Credits: original idea and project by pepelee (PPLEE)

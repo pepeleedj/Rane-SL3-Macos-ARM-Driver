@@ -11,7 +11,8 @@
  *   - Low-latency playback: transfers queued 128 ms ahead, audio written into them shortly
  *     before they play; packet sizes predicted from the box's clock and steered to match capture
  *     (docs/SL3-AUDIO-ENGINE.md)
- *   - Automatic USB Audio / Analog Thru switching on StartIO / StopIO (control bytes 8/14/20, HID 0x33)
+ *   - Automatic USB audio / analogue thru switching: USB audio at stream start, analogue thru 1 s after the
+ *     last stream stops (control bytes 8/14/20, HID 0x33)
  *   - Full HID Command/Response + Unsolicited Report Queue ('sl3h', 'sl3s', 'sl3q')
  *     for Serato DJ Pro (Sl3Api.framework) and Control Panel
  *   - Automatic USB Hotplug detection (plug / unplug at any time): the device is listed only

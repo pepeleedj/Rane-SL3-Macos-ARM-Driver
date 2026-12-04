@@ -4,6 +4,10 @@ All notable changes to the Rane SL3 macOS ARM Driver project are documented in t
 
 ## [Unreleased]
 
+### Added
+- The community test kit, in the download: `Pruebas-Rane-SL3.command` checks the driver on a tester's SL 3 in about 10 minutes (automatic checks, then a few short questions) and writes one results zip to attach to an "SL 3 test results" issue; `Diagnostico-Rane-SL3.command` writes one plain-text diagnostic for a bug report. Neither keeps names, serial numbers or personal files, or writes to the box (`docs/COMMUNITY-TESTING.md`, `docs/OPEN-QUESTIONS.md`).
+- `sl3panel stream [seconds] [aux|left|right]` plays silence or a quiet tone through the driver, showing each input's level every second.
+
 ## [1.4.3] — 2026-12-04
 
 ### Added

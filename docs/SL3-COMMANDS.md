@@ -258,8 +258,9 @@ unplugged — the 8051 has no timeout that would undo it.
   | `0x3FC0–0x3FC2` | settings: control bytes 3, 9, 15 (outside the image, so reflashing keeps them) |
 
   Rane's 0x40-byte file header: `"Copyright 2009 Rane Corporation"`, then `01 1C C5 00 01 00 00 02
-  32` (VID, PID, version 2.50) at `0x20`, and `38 C0` (payload length 0x38C0) + a 32-bit check value
-  at `0x3A` (the check algorithm was not traced).
+  32` (VID, PID, version 2.50) at `0x20`, the payload length at `0x38` (`00 00 38 C0`, 0x38C0) and the
+  payload's CRC-32 at `0x3C`, both big-endian (`extract-sl3-firmware.py` and `sl3flash` check both on the
+  final image, and Rane's 2.50 image matches).
 - **A box with a `C0` boot byte** (after `0x17`, or a failed update) enumerates as the FX2's built-in
   default device, using the VID/PID/DID from the EEPROM header: **`1CC5:0001`, bcdDevice `0x0000`**,
   with Cypress's default descriptors (vendor class, no string descriptors, one interface with

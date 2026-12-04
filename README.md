@@ -44,6 +44,9 @@ When Apple transitioned to **Apple Silicon (M1 / M2 / M3 / M4)** and modern macO
 4. Enter your Mac password when prompted.
 5. **Done!** `coreaudiod` reloads automatically (no reboot needed). Plug in your Rane SL3 via USB!
 
+> ℹ️ **Tested on one SL 3** (firmware 2.31, then 2.50, on an Apple Silicon Mac). If you have an SL 3, the test kit in
+> the download (`Pruebas-Rane-SL3.command`) checks it in about 10 minutes: see `docs/COMMUNITY-TESTING.md`.
+
 #### Using with Serato DJ Pro 2.5.5
 1. Download and install **Serato DJ Pro 2.5.5** from Serato's official archive (the final version with Rane SL3 support).
 2. Connect your **Rane SL3** via USB and open Serato DJ Pro 2.5.5 (runs seamlessly via Rosetta 2 on M1/M2/M3/M4).
@@ -90,6 +93,9 @@ Tienes dos formas de instalarlo (ambas instalan exactamente lo mismo y **NO requ
 #### Uso con Serato DJ Pro 2.5.5
 * Instala **Serato DJ Pro 2.5.5** (última versión con soporte para Rane SL3).
 * Conecta tu Rane SL3 por USB y abre Serato DJ Pro 2.5.5: detectará la tarjeta al instante y activará los dos platos con control por vinilo/CDJ (DVS).
+
+> ℹ️ **Probado con una sola SL 3** (firmware 2.31 y después 2.50, en un Mac Apple Silicon). Si tienes una SL 3, el kit
+> de pruebas de la descarga (`Pruebas-Rane-SL3.command`) la comprueba en unos 10 minutos: mira `docs/COMMUNITY-TESTING.md`.
 
 #### Canales de Audio (6 Entradas / 6 Salidas a 24-bit, 44.1 / 48 kHz)
 * **Canales 1–2:** Aux (Entrada / Salida Auxiliar)

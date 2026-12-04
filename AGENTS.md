@@ -19,6 +19,7 @@ one code base.
 | `tools/SL3Passthrough.{h,m}` | Shared client for the driver's HID passthrough (`sl3h`) |
 | `tools/sl3dump.m`, `tools/firmware/` | EEPROM read-back, the firmware extractor and the flasher |
 | `tools/latency/` | Loopback latency and glitch tests (`make latency`), with a README |
+| `tools/kit/` | The community test kit and diagnostic, in the download for SL 3 owners (`docs/COMMUNITY-TESTING.md`, built from `docs/OPEN-QUESTIONS.md`) |
 | `tools/hwtest.sh` | The hardware tests in one run (`make hwtest`) |
 | `tools/sl3apitest.c` | Sl3Api checked as Serato DJ Pro 2.5.5 calls it (`make apitest`) |
 | `tools/install-sl3.sh` | Installs a local build over an installed package and restarts what goes stale |
@@ -178,6 +179,11 @@ the design:
   that lead with the instruction, a step nobody does reported as SKIP, and a summary to paste.
 - Build both `make plugin` and `make plugin DEBUG=1`; build every tool you touched.
 - Install with `tools/install-sl3.sh` (needs `sudo`).
+- The community test kit (`tools/kit/`) is for testers, not a gate. It asks only the auto and guided rows of
+  `docs/OPEN-QUESTIONS.md`, never writes firmware or names a firmware tool (check-package's check 6), and
+  each step names its question IDs. A new question takes a row there first, then a kit step if a tester can
+  answer it safely. Its shared parts are the same in every SL driver's kit; the SL 3's own steps are in each
+  script's device block.
 - **A validation run is one command:** `make validate` (`tools/validate.sh`), with the loopback cable in and
   the package installed once before. It captures the driver's log with a periodic sync itself, installs the
   debug build and then the release package (one sudo prompt), runs hwtest at both rates, the extra checks

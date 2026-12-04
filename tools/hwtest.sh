@@ -108,7 +108,28 @@ act() {
 switch_label() {
     case "$1" in Aux) echo "AUX (1-2)" ;; "Left Deck") echo "LEFT (3-4)" ;; "Right Deck") echo "RIGHT (5-6)" ;; esac
 }
-switch_id() { case "$1" in Aux) echo aux ;; "Left Deck") echo left ;; "Right Deck") echo right ;; esac; }
+# A deck's switch prompts, each with its stable id and the switch as the box labels it (check-package check 11
+# reads every act call's id). <deck as sl3panel names it> <the position to flip to> [wait]
+switch_flip() {
+    case "$1" in
+        Aux)
+            act phys.switch.aux.flip "Flip the AUX (1-2) LINE/PHONO switch to $2." "${3:-}" ;;
+        "Left Deck")
+            act phys.switch.left.flip "Flip the LEFT (3-4) LINE/PHONO switch to $2." "${3:-}" ;;
+        "Right Deck")
+            act phys.switch.right.flip "Flip the RIGHT (5-6) LINE/PHONO switch to $2." "${3:-}" ;;
+    esac
+}
+switch_back() {
+    case "$1" in
+        Aux)
+            act phys.switch.aux.back "Flip the AUX (1-2) switch back to $2." ;;
+        "Left Deck")
+            act phys.switch.left.back "Flip the LEFT (3-4) switch back to $2." ;;
+        "Right Deck")
+            act phys.switch.right.back "Flip the RIGHT (5-6) switch back to $2." ;;
+    esac
+}
 
 # The box on USB with its firmware running (1CC5:0001 = 7365:1, with a product name: bcdDevice is 0 with
 # or without firmware, and only the firmware's descriptors carry strings, as svc_has_firmware tells them in
@@ -596,13 +617,13 @@ else
         second=$([ $first = PHONO ] && echo LINE || echo PHONO)
         before=$(status | grep -E '^  (Aux|Left Deck|Right Deck) *:' | grep -v "^  $deck *:" | cut -c1-24)
         w=$([ $at_box = 0 ] && echo "$GATE_S" || echo "$WAIT_S")
-        act "phys.switch.$(switch_id "$deck").flip" "Flip the $(switch_label "$deck") LINE/PHONO switch to $first." "$w"
+        switch_flip "$deck" "$first" "$w"
         if WAIT_S=$w wait_until "the $deck on $first" deck_input_is "$deck" $first; then
             at_box=1
             sleep 1   # the box doesn't debounce: a neighbouring deck can read PHONO for ~0.2 s mid-flip
             others=$(status | grep -E '^  (Aux|Left Deck|Right Deck) *:' | grep -v "^  $deck *:" | cut -c1-24)
             [ "$others" = "$before" ] || { ok=0; detail="$detail $deck moved another deck's;"; }
-            act "phys.switch.$(switch_id "$deck").back" "Flip the $(switch_label "$deck") switch back to $second."
+            switch_back "$deck" "$second"
             wait_until "the $deck on $second" deck_input_is "$deck" $second ||
                 missed="$missed $(switch_label "$deck") not seen back on $second within ${WAIT_S} s;"
         elif [ $at_box = 0 ]; then
