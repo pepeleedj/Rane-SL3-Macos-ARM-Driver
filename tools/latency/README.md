@@ -8,9 +8,10 @@ the estimated DVS round trip from ~105 ms to 12.2 ms measured at a 128-frame IO 
 `docs/SL3-AUDIO-ENGINE.md`, "Results").
 
 The measurement tools work with any CoreAudio device. `dptest.sh`, `restartcheck.sh` and `logq.sh` take
-the device name, the driver's log subsystem and the looped-back channel from environment variables, and
-`restartcheck.sh` the driver's bundle too (the other tools take the device name and channels as
-arguments):
+the device name, the driver's log subsystem and the loopback from environment variables: `SL_LOOP_OUT` and
+`SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets; or `SL_LOOP_CH`,
+one channel for both (default 3). `restartcheck.sh` takes the driver's bundle too (the other tools take the
+device name and channels as arguments):
 
 ```
 SL_DEVICE="SL 3" SL_LOG_SUBSYSTEM=com.rane.sl3 SL_LOOP_CH=3 SL_DRIVER_BUNDLE=SL3Device.driver tools/latency/restartcheck.sh
@@ -47,22 +48,28 @@ SKIP summary; the full output goes to a log file it names. It runs them in the o
 fewest physical steps:
 
 1. with only the box attached: the driver's status, Sl3Api as Serato DJ Pro 2.5.5 calls it (`sl3apitest`,
-   both slices), sample-rate switching, the phono sensitivity, the input safety offset setting, and the
-   early capture read working;
+   both slices), that the box runs the firmware `sl3flash` would write (`sl3flash --check`, which only
+   reads the box), the channels CoreAudio publishes and a capture stream delivers, sample-rate switching,
+   every deck between USB audio and thru (`sl3panel usb` and `thru`), the decks held on USB audio across a
+   stream restart and across a rate change (`ratechange-thru.sh`), the input safety offset setting, the
+   early capture read working, and the phono sensitivity;
 2. with `ARGS="--loopback"`, which says the loopback cable is in (the tests play clicks and a loud tone
    into Left Deck Out): the loopback's gain (a tone through the cable, read on the driver's meters: no cable,
-   or the LEFT (3-4) LINE/PHONO switch on PHONO, fails it), `restartcheck.sh`, `startcheck` (no stale audio at stream start, at both rates),
-   a 30 s glitch test (with no 0x37 heartbeat sent), the other sample rate, IO buffer sizes from 32 to
-   512 frames at both rates, the output volume and mute (it puts your volume and mute back afterwards),
-   the level meters, and with a debug build `dptest.sh`, the capture packet sizes, the early capture read
-   under a 20 ms stall and the `sl3dbg` fault hooks (a USB stall, errored capture packets);
+   or the LEFT (3-4) LINE/PHONO switch on PHONO, fails it) and the input peaks of `sl3panel stream`; then at
+   each of the box's rates, which hwtest sets in turn and puts back after: `restartcheck.sh`, `startcheck`
+   (no stale audio at stream start), a 30 s glitch test (with no 0x37 heartbeat sent), IO buffer sizes from
+   32 to 512 frames (recording the round trip at each), and with a debug build `dptest.sh`, the capture
+   packet sizes, the early capture read under a 20 ms stall and the `sl3dbg` fault hooks (a USB stall,
+   errored capture packets); then once the output volume and mute (it puts your volume and mute back
+   afterwards) and the level meters. With a debug build, with or without the cable, `stopstress.sh`;
 3. steps for someone at the box: flipping each deck's LINE/PHONO switch, sleeping and waking the Mac
-   (thru and the rate set again afterwards), and unplugging and replugging while idle and while a
-   (silent) stream runs. They all come last, and the loopback cable can stay in. There is no separate
-   gate: the first step, the AUX (1-2) switch, waits up to `HWTEST_GATE_WAIT` (default 900 s) for someone
-   to walk to the box, and if nobody flips it, every step at the box is skipped. Each later step waits up
-   to `HWTEST_WAIT` (default 300 s) until it sees the change, so nothing needs typing. A step nobody does
-   is reported as SKIP with the reason, not as a failure. `ARGS="--no-physical"` skips the steps at the box.
+   (thru and the rate set again afterwards), and unplugging and replugging while idle (with `sl3flash
+   --check` finding no box while it is unplugged) and while a (silent) stream runs. They all come last,
+   and the loopback cable can stay in. There is no separate gate: the first step, the AUX (1-2) switch,
+   waits up to `HWTEST_GATE_WAIT` (default 900 s) for someone to walk to the box, and if nobody flips it,
+   every step at the box is skipped. Each later step waits up to `HWTEST_WAIT` (default 300 s) until it
+   sees the change, so nothing needs typing. A step nobody does is reported as SKIP with the reason, not as
+   a failure. `ARGS="--no-physical"` skips the steps at the box.
    Each instruction is two lines: the instruction first, `>>> <text>`, then
    `    (waits up to <n> s for the change; <id>)`. It's the format the SL and Sixty test scripts share, so a
    watcher can grep for `>>>`. The prompts name the LINE/PHONO switches as the box labels them: AUX (1-2),
@@ -80,11 +87,11 @@ need the debug build's counters and hooks; run it again with a debug build to co
 | `bin/sinetest <device> <out-ch> <in-ch> <seconds> [buffer]` | Glitch test. Plays a continuous 997 Hz sine and checks every captured sample against the sine recurrence: any dropout, repeat, skip or click breaks it. Analysis starts after the first second | "0 glitches, 0 level drops" |
 | `dptest.sh <seconds>` | `sinetest` idle, then under `memload`, plus the driver's counters from its log (debug build) and the load `memload` applied | prints PASS |
 | `bin/memload [-t threads] [-m MB-per-thread] [-s seconds]` | A memory-bandwidth load: one thread per core, each copying over buffers far larger than the cache, so the memory system is loaded, not only the cores. At most a quarter of the Mac's memory, and 8 GB, so it never swaps. Runs until stopped (or for the seconds given) and prints the load it applied: "memload: N threads x M MB: X GB/s for S s" | — |
-| `stopstress.sh [streams]` | Streams stopped while the early capture read runs: 50 (or the number given) 1 s capture streams, each with a 20 ms USB stall from the debug build's hook just before it ends. Every stream must record, and the driver's host process must survive them all. Debug build only; "not run" (exit 2) on a release build or with no device | prints PASS |
-| `ratechange-thru.sh` | The decks' routing across a sample-rate change mid-stream: a 6 s stream, the rate changed 2 s in, the routing read back throughout must never show thru, and the stream must record to its end; then the rate put back, and thru within 5 s. The driver's log must show the stream restarted, both rate changes, and one thru restore after the stream's last stop. It reads the rate once and puts it back (`SL_PANEL`, `SL_THRU_PATTERN`, `SL_NDECKS`, `SL_RATES`, `SL_LOG_SUBSYSTEM` for another device) | prints PASS |
-| `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks, and the driver's host process must survive them (`SL_DRIVER_BUNDLE`, default `SL3Device.driver`). It reads the rate once, at the start. With no device or no driver host it says "not run" (exit 2) | prints PASS |
+| `stopstress.sh [streams]` | Streams stopped while the early capture read runs: 50 (or the number given) 1 s capture streams, each with a 20 ms USB stall from the debug build's hook just before it ends. Every stream must record, and the driver's host process must survive them all. Debug build only; "not run" (exit 2) on a release build or with no device. hwtest runs it as "stops under stress" | prints PASS |
+| `ratechange-thru.sh` | The decks' routing across a sample-rate change mid-stream: a 6 s stream, the rate changed 2 s in, the routing read back throughout must never show thru, and the stream must record to its end; then the rate put back, and thru within 5 s. The driver's log must show the stream restarted, both rate changes, and one thru restore after the stream's last stop. It reads the rate once and puts it back (`SL_PANEL`, `SL_THRU_PATTERN` (an extended regex), `SL_NDECKS`, `SL_RATES`, `SL_LOG_SUBSYSTEM` for another device). hwtest runs it as "thru held across a rate change" | prints PASS |
+| `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks, and the driver's host process must survive them (`SL_DRIVER_BUNDLE`, default `SL3Device.driver`). What each stop left behind must pass `tools/stoplog.sh`, the rule `make validate` uses. It reads the rate once, at the start. With no device or no driver host it says "not run" (exit 2) | prints PASS |
 | `driver-host.sh <bundle>` | Prints the pid of the process CoreAudio runs a HAL driver in, "Core Audio Driver (<bundle>)", e.g. `driver-host.sh SL3Device.driver`. A crash in the driver restarts that process, not coreaudiod, so the survival checks (`hwtest.sh`, `restartcheck.sh`) watch it. On a macOS that runs no such processes at all, it prints coreaudiod's pid (the driver is hosted there) and says so on stderr. Exits 1 if the driver has no host (it isn't loaded) | a pid |
-| `bin/startcheck <device> <ch> [runs]` | Stale audio at stream start: a stream that plays a tone, then a silent one recorded through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if the channel isn't an input, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback on that channel) | "0 of N" |
+| `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone on output <out-ch>, then a silent one recorded on input <in-ch> through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't one of the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |
 | `bin/sl3dbg stall <ms> \| errpkts <n>` | Debug build only: test hooks that stall the driver's USB queue or error capture packets on demand. (The input safety offset is a setting in every build: `sl3panel safety <ms>`.) | — |
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
 | `bin/chrec <device> <seconds> <out.wav>` | Starts IO from cold and records the input, reporting when signal first appears and any dropouts | no dropouts |

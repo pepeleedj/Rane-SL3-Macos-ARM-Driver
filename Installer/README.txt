@@ -19,9 +19,9 @@ WHICH ONE DO I RUN?
   takes is not yet timed on this model). It writes a zip on your Desktop
   that already holds the diagnostic: attach the zip to the "SL 3 test
   report" form on GitHub.
-- Diagnostic-Capture.command: for when something's wrong. No questions,
-  one text file on your Desktop: attach it to a Bug report on GitHub. It
-  works before installing too.
+- Diagnostic-Capture.command. For when something's wrong: no questions,
+  one text file on your Desktop to attach to a Bug report. It works before
+  installing too.
 - Control-Panel.command opens the SL 3 Control Panel app.
 - Update-Firmware.command updates the SL3's firmware to 2.50, or
   recovers an SL3 left with no firmware (section 2).
@@ -50,8 +50,8 @@ macOS 12 to 14: right-click the command -> Open, then Open.
 - Operating system: macOS 12 Monterey, macOS 13 Ventura, macOS 14 Sonoma,
   macOS 15 Sequoia and later.
 - Serato DJ Pro and DAWs:
-  * Works natively with Serato DJ Pro 2.5.5. Serato DJ Pro versions after
-    2.5.5 don't support the SL3 for DVS.
+  * Works natively with Serato DJ Pro 2.5.5. Serato DJ Pro 2.5.5 is the
+    last official version to support the SL 3.
   * Includes the "SL 3 Control Panel" app (in Applications, macOS 12 or
     later), which replaces the "SL 3" pane in System Settings.
   * Works as a 6-input, 6-output sound card (24-bit, 44.1 / 48 kHz) in
@@ -60,10 +60,10 @@ macOS 12 to 14: right-click the command -> Open, then Open.
 - Architecture: a user-space CoreAudio driver (a HAL plug-in on IOUSBHost)
   plus the native Sl3Api.framework bridge. It loads NO kernel extension
   (.kext), so it does NOT need the Mac's security lowered (SIP / Reduced
-  Security), and the Mac doesn't need restarting.
-- If Rane's original SL3 driver was installed (its kext, the "SL 3 Audio
-  Control Panel" pane and the Sl3SettingsService service), the installer
-  removes it: this driver replaces it.
+  Security). No restart needed.
+- If Rane's original driver is installed, the installer removes it: this
+  driver replaces it. It removes its kext, the "SL 3 Audio Control Panel"
+  pane and the Sl3SettingsService service.
 
 
 2. WHAT'S IN THIS FOLDER
@@ -110,16 +110,16 @@ macOS 12 to 14: right-click the command -> Open, then Open.
 
 3. HOW TO INSTALL IT ON ANY MAC
 -------------------------------
-There are two ways to install it (both install exactly the same, and
-NEITHER needs the Mac restarting):
+There are two ways to install it, and both install exactly the same. No
+restart needed.
 
 OPTION A (recommended, and quicker):
 1. Double-click "Install.command".
    (If macOS blocks it, see "IF MACOS BLOCKS IT", at the top.)
 2. Approve it when macOS asks (with your Mac's password or Touch ID).
-3. Done! The audio engine restarts by itself, and the Rane SL3 works at
-   once in Serato DJ Pro 2.5.5, in the SL 3 Control Panel app, and in any
-   audio software (Ableton Live, Traktor, Logic Pro, etc.).
+3. Done! The audio engine (coreaudiod) restarts by itself. The Rane SL3
+   then works at once in Serato DJ Pro 2.5.5, in the SL 3 Control Panel
+   app, and in any audio software (Ableton Live, Traktor, Logic Pro, etc.).
 
 OPTION B (with the graphical installer, RaneSL3-macOS-Universal.pkg):
 1. Double-click "RaneSL3-macOS-Universal.pkg" to see the installer with
@@ -131,10 +131,10 @@ OPTION B (with the graphical installer, RaneSL3-macOS-Universal.pkg):
 
 * IF THE OTHER MAC BLOCKS FILES COPIED FROM A USB STICK OR A DOWNLOAD:
   If Apple's security warning appears after you copy the folder to another
-  Mac, open the Terminal app, type:
+  Mac, open the Terminal app and type:
     xattr -cr
   (with a space at the end), drag the Rane-SL3-Installer folder into the
-  Terminal window and press ENTER. Then open "Install.command" or the
+  Terminal window and press Return. Then open "Install.command" or the
   ".pkg".
 
 To uninstall: double-click "Uninstall.command", in this folder.
@@ -142,11 +142,11 @@ To uninstall: double-click "Uninstall.command", in this folder.
 
 4. USE WITH SERATO DJ PRO 2.5.5
 -------------------------------
-- Download and install Serato DJ Pro 2.5.5 (the last version with official
-  support for the Rane SL3).
-- On Macs with an M1/M2/M3/M4 processor, the first time you open an Intel
-  app such as Serato DJ Pro 2.5.5, macOS installs Rosetta 2 in one click
-  if it isn't installed yet.
+- Download and install Serato DJ Pro 2.5.5. Serato DJ Pro 2.5.5 is the
+  last official version to support the SL 3.
+- On a Mac with an M1, M2, M3 or M4 processor, the first time you open an
+  Intel app such as Serato DJ Pro 2.5.5, macOS installs Rosetta 2 in one
+  click if it isn't installed yet.
 - Connect your Rane SL3 by USB and open Serato DJ Pro 2.5.5: it finds the
   sound card at once and enables the ABS / REL / INT and THRU modes.
 
@@ -171,20 +171,20 @@ To uninstall: double-click "Uninstall.command", in this folder.
 
 6. HELPING TO TEST THE DRIVER
 -----------------------------
-The driver has been tested on one SL3. You can help by running the test
-kit on yours (never before a gig):
-1. Install the driver (section 3), connect the SL3, and keep your mixer's
-   levels low.
+Tested on one SL 3 so far. You can help by running the test kit on
+yours. Never test before a gig.
+1. Install the driver (section 3) and connect the SL3. Keep the mixer's
+   master, booth and headphone levels low.
 2. Double-click "Test-Kit.command". It checks the driver by itself, then
-   asks a few short questions (press ENTER alone to skip one). How long
-   it takes is not yet timed on this model.
+   asks a few short questions. Press Return without typing anything to
+   skip a question. How long it takes is not yet timed on this model.
 3. At the end, a zip of results appears on your Desktop, and a Finder
    window opens with it selected. Open a new issue with the "SL 3 test
    report" form, attach the zip, and send it:
    https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver/issues/new/choose
-For a problem, "Diagnostic-Capture.command" writes one text file on your
-Desktop: attach it to a "Bug report" issue. Neither keeps names, serial
-numbers or personal files.
+Run "Diagnostic-Capture.command" for when something's wrong: no questions,
+one text file on your Desktop to attach to a Bug report. Neither keeps
+names, serial numbers or personal files.
 
 ========================================================================
   Credits: original idea and project by pepelee (PPLEE)

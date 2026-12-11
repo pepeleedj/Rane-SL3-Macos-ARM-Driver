@@ -543,7 +543,7 @@ setting or early read (44), and the heartbeat below.
     - Fix: callbacks are called outside the lock. Found in review. `10edc3d`.
 12. **After a Mac sleep the decks were on USB audio and the box at 44.1 kHz** (firmware 2.31's DSP boot).
     - Fix: the settle check, 2 s after connect and 4 s after a wake. Confirmed on the box. `79078e6`.
-    - Test: `make hwtest`, "thru and rate after the Mac sleeps".
+    - Test: `make hwtest`, "after the Mac sleeps".
 13. **After a replug mid-stream, Serato DJ Pro 2.5.5 put every deck in THRU.**
     - Cause: the driver put every deck on thru at connect; Serato, reconnecting by itself, read the output
       sources before restarting its stream and adopted thru (timecode to the mixer).
@@ -614,7 +614,8 @@ setting or early read (44), and the heartbeat below.
       running) whenever the restart succeeded, so the rate (`0x31`) went to the box again and clients got a
       second sample-rate event. Found in a code review.
     - Fix: the restart and the no-stream case are separate branches.
-    - Test: `make hwtest`, "the other sample rate" (one "Sample rate changed" per change).
+    - Test: `make hwtest`, which sets each rate in turn for its rate-dependent tests (one "Sample rate changed"
+      per change).
 22. **A client could read a status packet mixed from two updates.**
     - Cause: the `'sl3s'` getter filled the live fields under `g_mutex` but copied `g_st` after unlocking,
       and the box's reports updated `g_st` on the USB queue without any lock, so a client could get thru
@@ -699,13 +700,13 @@ setting or early read (44), and the heartbeat below.
       before the fix: 10–11 frames of the tone in 10 of 10 silent streams at 48 kHz, 6–11 in 5 of 5 at
       44.1 kHz. The odd-length packets the SL 2 and SL 4 show were not seen on the SL 3 (none in 40
       streams at each rate).
-    - Test: `tools/latency/bin/startcheck "SL 3" 3 10` with the loopback cable (in `make hwtest
+    - Test: `tools/latency/bin/startcheck "SL 3" 3 3 10` with the loopback cable (in `make hwtest
       ARGS="--loopback"`): "0 of 10". Debug build: any "odd capture packet" log lines say "discarded at
       stream start", and every stream's `DBG dp result` has sent − captured max 1 or 2 frames.
     - `47f3d6b`, `b6fd661`.
 31. **A transaction list that crossed a memory page could panic the Mac.**
     - Symptom: a kernel panic in Apple's XHCI driver (`AppleUSBXHCIIsochronousRequest::update`, a write
-      fault). It came a few seconds into a stream, three times in three runs, on macOS 27.0.1, with an
+      fault). It came within seconds of a stream starting, three times in three runs, on macOS 27.0.1, with an
       SL 2 driver built from this engine.
     - Cause: the playback schedule's transaction lists (8 × 28 = 224 bytes each) were one static array,
       whose position the build fixes.
@@ -739,7 +740,8 @@ setting or early read (44), and the heartbeat below.
     - Found reading the stop path for the analysis of the kernel panics in entry 31. The race can't explain
       those panics, which had another cause.
     - Test: a debug build logs, at each stop, the transfers still queued after each abort
-      (`dbg_xf_queued`), and `tools/latency/restartcheck.sh` fails if one is left after the second.
+      (`dbg_xf_queued`). `tools/stoplog.sh` reads those lines for `tools/latency/restartcheck.sh` and `make
+      validate`, by entry 37's rule.
       The race itself can't be produced on demand.
     - `9824bd6`.
 33. **A second SL 3 in its bootloader stopped the working one streaming.**
@@ -847,11 +849,13 @@ setting or early read (44), and the heartbeat below.
     - Test: `make plugin` and `make plugin DEBUG=1`, with 0 warnings, check-txlists and check-kernel-buffers.
       The stop itself can't be produced on demand; the lines are read from the next runs' driver logs
       (`tools/latency/restartcheck.sh`, `make validate`).
-    - `make validate`'s driver-log check reads them. It fails a failed abort with the box attached, a "still"
-      line, a count after the second abort with no completion line before the next stream starts, and a
-      completion later than 30 ms (the top of the stall range). A count that drained within 30 ms passes, as a
-      note ("N stop(s) delivered a completion late (max X ms), none failed"). A log without the completion
-      lines fails any count, as before. The first run with the lines had one such stop (above): a count of 1,
+    - `tools/stoplog.sh` reads them, for `make validate`'s driver-log check and `tools/latency/restartcheck.sh`
+      alike. It fails a failed abort with the box attached, a "still" line, a count after the second abort with
+      no completion line before the next stream starts, and a completion later than 30 ms (the top of the stall
+      range). A count that drained within 30 ms passes, as a note ("N stop(s) delivered a completion late (max
+      X ms), none failed"). A stop with the box gone is exempt from the count rules: with the device gone its
+      completions may never arrive, so a count proves nothing. A log without the completion lines fails any
+      count, as before. The first run with the lines had one such stop (above): a count of 1,
       completed 0.0 ms after the release, and no failed abort.
     - `18ac7b2`.
 
@@ -859,13 +863,14 @@ setting or early read (44), and the heartbeat below.
 
 `make hwtest` runs the hardware tests in one go, in the order that needs the fewest physical steps, and
 ends with a PASS / FAIL / SKIP summary (`ARGS="--loopback"` with the loopback cable in, Left Deck Out L
-to Left Deck In L: channel 3). It covers the status, Sl3Api as Serato calls it, rate switching, the
-phono sensitivity, the input safety offset setting, the early capture read working (no cable needed),
-restarts, no stale audio at stream start (at both rates), glitches with no 0x37 heartbeat sent (idle and
-under memory load), the other rate, IO buffer sizes at both rates, the output volume and mute (and that
-they survive a replug), the level meters, the capture packet sizes, the early capture read, the fault
-hooks, each deck's LINE/PHONO switch, thru and the rate after a Mac sleep, and unplug and replug while
-idle and mid-stream.
+to Left Deck In L: channel 3). It covers the status, Sl3Api as Serato calls it, the firmware `sl3flash`
+would write, the channels, rate switching, thru switching, thru across a rate change, the phono
+sensitivity, the input safety offset setting, the early capture read working (no cable needed), the input
+peaks; at each rate, set in turn: restarts, no stale audio at stream start, glitches with no 0x37 heartbeat
+sent (idle and under memory load), IO buffer sizes, the capture packet sizes, the early capture read and
+the fault hooks; then the output volume and mute (and that they survive a replug), the level meters,
+streams stopped under stress, each deck's LINE/PHONO switch, thru and the rate after a Mac sleep, and
+unplug and replug while idle (with `sl3flash` finding no box while it is unplugged) and mid-stream.
 
 The tools are in `tools/latency/` (build them with `make latency`). Its README covers the loopback setup,
 what each tool does and the expected results. The main ones:

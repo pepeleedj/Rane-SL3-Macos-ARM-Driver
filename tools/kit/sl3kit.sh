@@ -68,18 +68,30 @@ device_guided() {
         "¿Está enchufada la fuente de alimentación de la SL 3? Escribe s o n."
     case "$ANSWER" in yes | no) record DONE guided.power BOX-01 "power supply: $ANSWER; Ext. Power ${CFG_EXT:-not known}" ;;
         *) record SKIP guided.power BOX-01 "no answer" ;; esac
-    local ver p="/Applications/Serato DJ Pro.app/Contents/Info.plist" t0 s0 gaps n
-    ver=$(plutil -extract CFBundleShortVersionString raw -o - "$p" 2>/dev/null)
-    if [ "$ver" != 2.5.5 ]; then record SKIP guided.serato SERATO-01 "Serato DJ Pro 2.5.5 isn't installed"; return; fi
-    ask guided.serato "Is Serato DJ Pro 2.5.5 open and playing through the SL 3 right now? Type y or n." \
-        "¿Está Serato DJ Pro 2.5.5 abierto y sonando por la SL 3 ahora mismo? Escribe s o n."
+    local copies c name ver t0 s0 gaps n
+    # The copy of 2.5.5, by bundle ID (serato_copies), whatever its name; none: say so, with the versions found.
+    copies=$(serato_copies)
+    c=$(serato_pick "$copies" 2.5.5)
+    if [ -z "$c" ]; then
+        record SKIP guided.serato SERATO-01 "no copy of Serato DJ Pro 2.5.5 on this Mac$([ -z "$copies" ] ||
+            printf ' (found: %s)' "$(printf '%s\n' "$copies" | cut -f1 | paste -sd, - | sed 's/,/, /g')")"
+        return
+    fi
+    name=$(basename "$c" .app)
+    # Serato playing through the SL 3, from the 2.5.5 copy, by its name; another version answers nothing for
+    # SERATO-01.
+    ask guided.serato "Open $name $(serato_from "$c" en) and play through the SL 3. Is it playing now? Type y or n." \
+        "Abre $name $(serato_from "$c" es) y haz que suene por la SL 3. ¿Está sonando ahora? Escribe s o n."
     if [ "$ANSWER" != yes ]; then record SKIP guided.serato SERATO-01 "Serato not playing through the SL 3"; return; fi
+    ver=$(serato_running | cut -f1)
+    if [ "$ver" != 2.5.5 ]; then record SKIP guided.serato SERATO-01 "Serato DJ Pro ${ver:-(version not known)} was opened, not 2.5.5"; return; fi
     t0=$(now); s0=$(date +%s)
     ask guided.serato.play "Let Serato play for a few minutes, as you would in a set. Then type y." \
         "Deja Serato sonando unos minutos, como en una sesión. Después escribe s."
     gaps=$(log_since "$t0" 'ms not captured')
     n=$(printf '%s' "$gaps" | grep -c . || true)
-    record DONE guided.serato SERATO-01 "Serato played $(( $(date +%s) - s0 )) s; capture gaps the driver logged: $n${gaps:+ ($(printf '%s' "$gaps" | head -3 | tr '\n' ';'))}"
+    first=$(printf '%s' "$gaps" | head -3 | tr '\n' ';')
+    record DONE guided.serato SERATO-01 "Serato played $(( $(date +%s) - s0 )) s; capture gaps the driver logged: $n${first:+ ($first)}"
 }
 # The box's optional special steps: a run on an Intel Mac answers SYS-02.
 device_special() {
@@ -147,7 +159,7 @@ act() {
     fi
 }
 # ask <id> <EN> <ES>: ANSWER becomes the tester's first word, in lower case: y or n (s, si, sí and no in
-# Spanish), A or B; ANSWER_ALL every word, in lower case. Both empty if they only pressed Enter or nothing
+# Spanish), A or B; ANSWER_ALL every word, in lower case. Both empty if they only pressed Return or nothing
 # came in time.
 ANSWER=
 ANSWER_ALL=
@@ -182,6 +194,45 @@ ver_ge() {   # <a> <b>: a is b or later (x.y.z)
 }
 running() { pgrep -x "$1" >/dev/null 2>&1; }
 not_running() { ! running "$1"; }
+# Serato DJ Pro's copies on this Mac, found by its bundle ID, not by name: a copy can be renamed, and several
+# versions can sit side by side. Spotlight finds what it has indexed, and a scan of SERATO_DIRS (an app there, or
+# in a folder there) what it hasn't. serato_copies prints "<version><TAB><path>" for each copy; serato_running the
+# same for the copy running, from its process (1: none). serato_pick chooses a version's copy, and serato_from says
+# where it is, for a prompt. The same in the kit (sl2kit.sh), its diagnostic (sl2diag.sh) and tools/validate.sh.
+SERATO_ID=com.serato.seratodj
+SERATO_EXE="Serato DJ Pro"
+SERATO_DIRS=("/Applications" "$HOME/Applications")
+serato_info() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
+serato_copies() {
+    local a
+    { mdfind "kMDItemCFBundleIdentifier == '$SERATO_ID'" 2>/dev/null
+      find "${SERATO_DIRS[@]}" -maxdepth 2 -name '*.app' -type d -prune 2>/dev/null; } | sort -u |
+    while IFS= read -r a; do
+        [ "$(serato_info "$a" CFBundleIdentifier)" = "$SERATO_ID" ] || continue
+        printf '%s\t%s\n' "$(serato_info "$a" CFBundleShortVersionString)" "$a"
+    done
+    return 0
+}
+serato_running() {
+    local p a
+    for p in $(pgrep -x "$SERATO_EXE" 2>/dev/null); do
+        a=$(ps -o comm= -p "$p" 2>/dev/null); a=${a%%.app/Contents/MacOS/*}.app
+        [ "$(serato_info "$a" CFBundleIdentifier)" = "$SERATO_ID" ] || continue
+        printf '%s\t%s\n' "$(serato_info "$a" CFBundleShortVersionString)" "$a"; return 0
+    done
+    return 1
+}
+serato_pick() {   # <serato_copies' lines> <version>: that version's copy, one in an Applications folder first
+    printf '%s\n' "$1" | awk -F'\t' -v v="$2" -v h="$HOME/Applications/" '$1 == v {
+        if (index($2, "/Applications/") == 1 || index($2, h) == 1) { print $2; f = 1; exit } if (o == "") o = $2 }
+        END { if (!f && o != "") print o }'
+}
+serato_from() {   # <path> <en|es>: "from Applications" (/Applications, ~/Applications), else "from <its folder>"
+    local d; d=$(dirname "$1")
+    case $d in "$HOME"/*) d="~${d#"$HOME"}" ;; esac
+    case $d in /Applications | "~/Applications") if [ "$2" = es ]; then echo "desde Aplicaciones"; else echo "from Applications"; fi ;;
+        *) if [ "$2" = es ]; then echo "desde $d"; else echo "from $d"; fi ;; esac
+}
 # The box on USB with its firmware running, from the USB registry: by bcdDevice > 0, or (USB_FIRMWARE=name)
 # by a USB Product Name; never with bcdDevice USB_BOOT_BCD. Any of USB_ID's vendor and product pairs.
 on_usb() {
@@ -223,7 +274,9 @@ finish() {
         echo "run_seconds $((t1 - KIT_T0))"
         echo "config $BOX_NAME, $(device_config); driver ${DRV_VER:-none}, kit $KIT_VERSION; macOS $(sw_vers -productVersion), $(uname -m), $(sysctl -n hw.model 2>/dev/null)"
     } > "$OUT/timings.txt"
-    at=$([ -n "$AT_BOX_T0" ] && [ -n "$AT_BOX_T1" ] && awk -v s=$((AT_BOX_T1 - AT_BOX_T0)) 'BEGIN { printf "; %.1f min from the first step for you to the last", s / 60 }')
+    # The whole run, and the time with the box from the tester's first change to the last step, in minutes.
+    all=$(awk -v s=$((t1 - KIT_T0)) 'BEGIN { printf "%.1f", s / 60 }')
+    at=$([ -n "$AT_BOX_T0" ] && [ -n "$AT_BOX_T1" ] && awk -v s=$((AT_BOX_T1 - AT_BOX_T0)) 'BEGIN { printf "%.1f", s / 60 }')
     done=$(grep -c '^DONE' "$RES" 2>/dev/null); fail=$(grep -c '^FAIL' "$RES" 2>/dev/null); skip=$(grep -c '^SKIP' "$RES" 2>/dev/null)
     {
         printf '\n== Summary\n'
@@ -231,7 +284,11 @@ finish() {
         if [ "${fail:-0}" != 0 ]; then printf 'Failed:\n'; awk -F'\t' '$1 == "FAIL" { print "  " $2 ": " $4 }' "$RES"; fi
         if [ "${skip:-0}" != 0 ]; then printf 'Skipped:\n'; awk -F'\t' '$1 == "SKIP" { print "  " $2 ": " $4 }' "$RES"; fi
         printf 'Not asked (special setups or unsafe): %s\n' "$NOT_ASKED"
-        printf 'Time: %s min in all%s\n' "$(awk -v s=$((t1 - KIT_T0)) 'BEGIN { printf "%.1f", s / 60 }')" "$at"
+        if [ -n "$at" ]; then
+            msg "Time: $all min in all; $at min of it with the $BOX_NAME." "Tiempo: $all min en total; $at min de ellos con la $BOX_NAME."
+        else
+            msg "Time: $all min in all." "Tiempo: $all min en total."
+        fi
         printf 'Configuration: %s, %s; driver %s, kit %s; macOS %s (%s), %s, %s\n' "$BOX_NAME" "$(device_config)" \
             "${DRV_VER:-none}" "$KIT_VERSION" "$(sw_vers -productVersion)" "$(sw_vers -buildVersion)" "$(uname -m)" \
             "$(sysctl -n hw.model 2>/dev/null)"
@@ -286,8 +343,8 @@ if ! on_usb; then
     if ! wait_until "$WAIT_S" on_usb; then
         record SKIP phys.connect - "no $BOX_NAME seen on USB within ${WAIT_S} s"
         for s in "${NO_BOX_STEPS[@]}"; do record SKIP "${s%% *}" "${s#* }" "no $BOX_NAME connected"; done
-        ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Enter if you don't remember." \
-            "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Enter si no te acuerdas."
+        ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Return if you don't remember." \
+            "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Retorno si no te acuerdas."
         case "$ANSWER" in yes | no) record DONE guided.installer "$Q_INSTALLER" "tester: $ANSWER" ;; *) record SKIP guided.installer "$Q_INSTALLER" "no answer" ;; esac
         finish
     fi
@@ -329,8 +386,8 @@ fi
 # ---------------------------------------------------------------------------- steps for the tester
 
 echo ""
-msg "== A few steps for you. Each one waits; press Enter without typing anything to skip a question." \
-    "== Unos pasos para ti. Cada uno espera; pulsa Enter sin escribir nada para saltar una pregunta."
+msg "== A few steps for you. Each one waits. Press Return without typing anything to skip a question." \
+    "== Unos pasos para ti. Cada uno espera. Pulsa Retorno sin escribir nada para saltar una pregunta."
 
 tone_step() {   # <step id> <question IDs>
     "$PANEL" stream "$WAIT_S" "$TONE_PAIR" > "$OUT/$1.txt" 2>&1 &
@@ -350,8 +407,8 @@ if [ $NEW = 1 ]; then tone_step guided.tone "$Q_TONE"; else record SKIP guided.t
 
 device_guided
 
-ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Enter if you don't remember." \
-    "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Enter si no te acuerdas."
+ask guided.installer "When you installed the driver, was the installer's window in your Mac's language? Type y or n, or just press Return if you don't remember." \
+    "Cuando instalaste el driver, ¿la ventana del instalador estaba en el idioma de tu Mac? Escribe s o n, o pulsa Retorno si no te acuerdas."
 case "$ANSWER" in yes | no) record DONE guided.installer "$Q_INSTALLER" "tester: $ANSWER" ;; *) record SKIP guided.installer "$Q_INSTALLER" "no answer" ;; esac
 
 # ---------------------------------------------------------------------------- optional: special setups

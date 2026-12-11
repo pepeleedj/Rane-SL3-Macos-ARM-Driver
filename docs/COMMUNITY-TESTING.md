@@ -1,18 +1,18 @@
 # Testing the SL 3 driver: how you can help
 
-This driver has been tested on one SL 3, on one Mac. Much of what it relies on was worked out from Rane's
+Tested on one SL 3 so far, on one Mac. Much of what the driver relies on was worked out from Rane's
 old driver and the SL 3's firmware, not seen on a box. If you have an SL 3, the test kit in the download
 checks the driver on yours and asks you a few short questions (how long it takes is not yet timed on
 this model). You send back one zip file. Every answer settles a question in `docs/OPEN-QUESTIONS.md`.
 
-**Never test before a gig.** Keep your mixer's master, booth and headphone levels low: the kit plays quiet
+**Never test before a gig.** Keep the mixer's master, booth and headphone levels low. The kit plays quiet
 tones.
 
 ## 1. What we want to find out, and why
 
 | We want to know | Why it matters | Who can answer |
 |---|---|---|
-| Does it work on your Mac, your macOS and your USB ports and hubs? | It has run on one setup only | everyone |
+| Does it work on your Mac, your macOS and your USB ports and hubs? | Tested on one SL 3 so far, on one Mac | everyone |
 | Does audio come out of the SL 3? | The basics, on a box other than ours | everyone |
 | Is the SL 3's power supply plugged in, and what does the box report for it ("Ext. Power")? | The box powers up with its decks on thru or on USB by it, and nobody has checked it on a box | everyone |
 | Which firmware does your SL 3 run? | Boxes run 2.31 or 2.50 that we know of | everyone (automatic) |
@@ -43,7 +43,7 @@ You need:
 2. A Terminal window opens. The kit speaks English, or Spanish when run from `Español/Pruebas.command`.
 3. First it checks things by itself. You don't need to do anything yet.
 4. Then it asks you short questions, one at a time. Each starts with `>>>`, and the line under it says how
-   long it waits. Type your answer and press Enter. **To skip a question, just press Enter.** A question you
+   long it waits. Type your answer and press Return. **Press Return without typing anything to skip a question.** A question you
    skip, or don't answer in time, is marked SKIP: that's fine.
 5. At the end it writes **one zip on your Desktop**, named `rane-sl3-results-<date>.zip`, and opens a Finder
    window with the zip selected.
@@ -70,9 +70,9 @@ open the SL 3 Control Panel: the kit doesn't ask.
 2. Fill in the short form: your setup, and anything you noticed.
 3. Drag the zip from your Desktop into the form's box for it, and submit.
 
-Something wrong outside the kit? Double-click **`Diagnostic-Capture.command`** (English only). It writes one
-text file on your Desktop, `rane-sl3-diagnostic-<date>.txt`, and opens it. Open a **Bug report** issue, say
-what happened, and attach that file.
+Double-click **`Diagnostic-Capture.command`** (English only) for when something's wrong: no questions, one text
+file on your Desktop to attach to a Bug report. It writes `rane-sl3-diagnostic-<date>.txt` and opens it. Open a
+**Bug report** issue, say what happened, and attach that file.
 
 ## 6. What the zip holds, and what it never holds
 

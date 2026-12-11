@@ -56,7 +56,7 @@ codesign --force --sign - "$FW"
 mkdir -p "$STAGE/Library/Extensions/Sl3Driver.10.9.kext/Contents"
 cp -X "$PKGSRC/metadata/Sl3Driver-kext-Info.plist" "$STAGE/Library/Extensions/Sl3Driver.10.9.kext/Contents/Info.plist"
 
-# The control panel app and the command-line tools.
+# The control panel app and the Terminal tools.
 mkdir -p "$STAGE/Applications" "$STAGE/usr/local/bin"
 ditto --noextattr --noqtn "$WORK/SL 3 Control Panel.app" "$STAGE/Applications/SL 3 Control Panel.app"
 cp -X sl3panel sl3dump sl3flash "$STAGE/usr/local/bin/"

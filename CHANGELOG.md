@@ -4,6 +4,39 @@ All notable changes to the Rane SL3 macOS ARM Driver project are documented in t
 
 ## [Unreleased]
 
+### Changed
+- `make package` (check-package, check 5) fails on a script with a single quote in the word of a `${NAME:-word}` expansion (any of `-`, `=`, `?` and `+`, with or without the colon) outside a double-quoted part of it: macOS's bash 3.2 reads it as an opening quote, and the script can still parse, as something else.
+- `restartcheck.sh` and `dptest.sh` take the loopback as `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, each alone; `SL_LOOP_CH` still sets both.
+- `sl3panel status` gives the box's "Serial Number" (its USB serial string, the same on every SL 3), as the SL 2's panel does.
+- `make hwtest` records its results under the names the four Rane drivers share, listed in `tools/hwtest-tests.txt`; `check-package.sh` (check 11) fails if hwtest records a name the list doesn't have. Results from before this change used these names:
+  - "Sl3Api, arm64" → "Api framework, arm64" (Sl3Api in the detail)
+  - "Sl3Api, x86_64 (Rosetta)" → "Api framework, x86_64 (Rosetta)" (Sl3Api in the detail)
+  - "sample rate 48000 -> 44100 -> 48000" (or from 44100) → "sample rate" (the rates in the detail)
+  - "LINE/PHONO switches reported" → "input switches reported" (the LINE/PHONO switches in the detail)
+  - "thru and rate after the Mac sleeps" → "after the Mac sleeps"
+  - "volume and mute survive a replug" → "settings survive a replug"
+  - "check with the box unplugged" → "check while unplugged"
+  - "the other sample rate" is gone: hwtest runs the tests that depend on the rate at each rate
+- `tools/hwtest.sh` has a device block, between two `# ====` rules at its top, as `tools/validate.sh` has: the SL 3's names, USB IDs, channel and deck counts, its three LINE/PHONO switches, the times its header gives, and its phono sensitivity test, with hooks for a device's own tests.
+- `tools/hwtest.sh`'s progress labels take their times from the device block (`T_RESTARTS` and the rest, with where each was measured), and say "(not yet timed)" where a key is empty; every SL 3 time is empty until its next run with this hwtest.
+- `make hwtest` tests every rate by itself: it sets each of the box's rates in turn and runs the tests that depend on the rate at each (restarts, stale audio at stream start, the glitch tests, IO buffer sizes, and in a debug build the capture packet sizes, the early capture read and the fault hooks), each result's detail starting with its rate, then puts back the rate it found. `make validate` no longer runs a second debug hwtest at the other rate, nor `restartcheck.sh` as an extra check.
+- `make hwtest` streams the driver's log to a file for its whole run, synced to disk every second, and its checks read the driver's lines from there, so a crash can't take the last lines; under `make validate` it reads validate's stream instead of starting a second. The driver's log lines the checks look for are declared once, as `LOG_*` keys in hwtest's device block, which validate reads; one a driver doesn't log is reported "not checked".
+- `make hwtest` passes its loopback to `restartcheck.sh` and `dptest.sh` as `SL_LOOP_OUT` and `SL_LOOP_IN`.
+- `tools/hwtest.sh --help` prints what it tests and how, from its header.
+- `make hwtest` checks the channels CoreAudio publishes for the box, 6 in and 6 out, and that a capture stream delivers 6 ("channels", with `devprobe` and `chrec`, as the SL 4's).
+- `make hwtest` runs `tools/latency/stopstress.sh` itself, in a debug build, with or without the loopback cable ("stops under stress"); `make validate` no longer runs it as an extra check.
+- `make hwtest`, while the box is unplugged in the idle replug, checks that `sl3flash --check` finds no SL 3 ("check while unplugged"; SKIP with no firmware images installed), only when no Rane device is on USB, by `tools/firmware/rane-attached.sh`; `make validate` no longer runs it as a hook, and `make hwtest` builds `sl3flash` for it.
+- `tools/latency/bin/startcheck` takes the output and input channels apart (`startcheck <device> <out-ch> <in-ch> [runs]`, the Sixty-series' form), and `make hwtest` gives it the loop's output and input; on the SL 3 they are the same channel.
+- `make hwtest`, in step 1, checks that the box runs the firmware `sl3flash` would write ("firmware is the one the flasher would write": `sl3flash --check`, which only reads the box, has nothing to do; SKIP with no firmware images installed, or where the box runs newer firmware than the image); `make validate` no longer runs it as an extra check.
+- `make hwtest` runs `tools/latency/ratechange-thru.sh` itself ("thru held across a rate change"); `make validate` no longer runs it as an extra check, and runs none for the SL 3.
+- `make hwtest`, on a device without analogue thru (NDECKS_THRU=0), skips "thru held across a stream restart" and leaves thru out of the sleep and replug checks, so the Sixty-series can share it.
+- `make hwtest` switches the three decks to USB audio and back to analogue thru with `sl3panel usb` and `sl3panel thru`, the status following each way ("thru switching", from the SL 4).
+- `make hwtest --loopback` streams with `sl3panel stream` as the test kit does, the looped-back deck's input carrying its quiet tone every second, and no input NaN ("input peaks", from the SL 4).
+- `tools/hwtest.sh`'s body (all but its device block) is the same in the four Rane drivers: `tools/shared.txt` lists it, with the names its device block sets, and `tools/hwtest-tests.txt`, so `check-package.sh` (check 16) fails on a mismatch. Its header names when the steps at the box come in one line, "not yet timed on this model" where the device block has no times, and check 11 asks for that one line.
+
+### Fixed
+- The test kit's Serato step found Serato DJ Pro 2.5.5 only under the name "Serato DJ Pro.app", so it skipped a renamed copy; it now finds every copy by its bundle ID, names the 2.5.5 copy in its prompt, and says which versions it found when there is none. The diagnostic lists every copy, with its version (from the SL 2's 398e4b8).
+
 ## [1.4.4] — 2026-12-09
 
 ### Added

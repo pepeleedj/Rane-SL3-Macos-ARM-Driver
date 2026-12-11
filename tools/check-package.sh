@@ -13,7 +13,11 @@
 #      and the control panel app each have a valid bundle signature.
 #   5. /bin/bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones):
 #      macOS's own bash, 3.2, which a tester's Terminal runs, whatever bash is first on this Mac's PATH. (A
-#      newer bash parses a case pattern without its opening parenthesis inside $(...); 3.2 doesn't.)
+#      newer bash parses a case pattern without its opening parenthesis inside $(...); 3.2 doesn't.) And no
+#      script has a single quote in the word of a ${NAME:-word} expansion (the operators - = ? +, each with or
+#      without the colon), before any double quote in that word: 3.2 reads it as an opening quote and pairs it
+#      with a later one, so the script can still parse, as something else. In a double-quoted part of the word
+#      it is literal, and allowed. A stand-in script's two such lines must be found, and nothing else in it.
 #   6. The tools: sl3panel, sl3dump and sl3flash are in /usr/local/bin; the zip holds the commands, the
 #      instructions and the package, tools/firmware's extractor, README and install script, and the test kit
 #      and the diagnostic (tools/kit), with their version stamped in and no firmware tool or command in them
@@ -43,6 +47,10 @@
 #      record(), the kit's record() and validate's result() return 0, with and without a progress label open, so
 #      a caller's `cond && record PASS ... || record FAIL ...` records one result, not two; and validate's summary
 #      prints a hwtest result whose detail holds a "|" (a command) whole, in "Failed:" and "Not tested:".
+#      Every name hwtest records a result under is in tools/hwtest-tests.txt, the record names the four
+#      drivers share: each literal one, and each value of a variable it records under ($t from its SKIP
+#      loops and PHYSICAL_TESTS, $name); the list has no name twice and gives each a capability its header
+#      defines; and a stand-in hwtest with an unlisted name fails.
 #  12. CHANGELOG.md (not in the package; checked here so it can't regress): each entry is one line, never
 #      hard-wrapped, and so is each sub-bullet: `grep -n '^  [^ -]' CHANGELOG.md` finds nothing (AGENTS.md,
 #      "Docs"; review lens 12a).
@@ -52,7 +60,7 @@
 #      install and uninstall commands' set -e it stopped them before they printed or did anything. The cut that
 #      runs ends at the clear's line number and is refused if it would run sudo, installer, pkgutil, rm,
 #      launchctl or killall; stand-ins check that a bare clear ends it at the clear and that both refusals work.
-#      And they end with exit status 0 at the end of input: a closing "Press ENTER" read is `read ... || true`.
+#      And they end with exit status 0 at the end of input: a closing "Press Return" read is `read ... || true`.
 #      Every bash a launcher runs is /bin/bash, macOS's own (3.2), never the first bash on PATH (a tester's
 #      Homebrew bash 5 would run what these checks never did); the checks here run /bin/bash too.
 #  14. The zip's layout: one folder, Rane-SL3-Installer, holding exactly the English commands (Install,
@@ -64,7 +72,9 @@
 #      folder whose path has a space with a stand-in twin, runs that twin with UI_LANG=es.
 #  15. The shared phrases (docs/PHRASES.md): no file git tracks holds a phrase from its retired list (the
 #      `- "<text>"` lines after its "retired:" comment), case ignored, but docs/PHRASES.md, CHANGELOG.md and
-#      UPSTREAM.md (or docs/UPSTREAM.md), which quote history. Each hit is printed as file:line.
+#      UPSTREAM.md (or docs/UPSTREAM.md), which quote history. A phrase wrapped onto the next line is found
+#      too: each line is joined to the next, that one's comment marker and indent dropped. Each hit is printed
+#      as file:line, the line it starts on.
 #  16. The files the four drivers share (tools/shared.txt, itself the same in all four): each one listed for this
 #      driver has the md5 its line gives, of the whole file, of what's outside its device block, or of its
 #      ui-lang snippet; and each device block sets the names its keys line gives. A shared file changed here
@@ -121,8 +131,13 @@ check_binaries() {
 check_binaries
 
 # 5. Every script parses, in macOS's own bash.
+# quote_in_expansion <script>: its lines, numbered, with a single quote in a ${NAME:-word} expansion's word before
+# any double quote there (comment lines aside), which bash 3.2 reads as an opening quote.
+quote_in_expansion() {
+    grep -nE "\\\$\{[A-Za-z_][A-Za-z0-9_]*:?[-=?+][^}\"]*'" "$1" | grep -vE '^[0-9]+:[[:space:]]*#'
+}
 check_scripts_parse() {
-    local mark=$FAILS nscripts=0 s
+    local mark=$FAILS nscripts=0 s q found
     while IFS= read -r -d '' s; do
         head -n 1 "$s" | grep -q '^#!.*sh' || continue
         nscripts=$((nscripts + 1))
@@ -130,8 +145,16 @@ check_scripts_parse() {
         if head -n 1 "$s" | grep -q '^#! */bin/sh'; then
             sh -n "$s" 2>"$WORK/err" || fail "sh -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
         fi
+        quote_in_expansion "$s" > "$WORK/quote" &&
+            fail "${s#"$ROOT"/}: a single quote in an expansion's word, which macOS's bash reads as an opening quote (put the word's text in double quotes): $(cut -c1-120 "$WORK/quote" | tr '\n' ' ')"
     done < <(find "$ROOT/Installer" "$ROOT/tools" "$COMP/Scripts" -type f -print0)
-    if [ "$FAILS" = "$mark" ]; then pass "$nscripts scripts parse (/bin/bash -n, macOS's bash $(/bin/bash -c 'echo ${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}'), and sh -n for /bin/sh ones)"; fi
+    # The stand-in: lines 2 and 3 must be found; a double-quoted word, a comment and a word with no quote must not.
+    q="'"
+    printf '%s\n' '#!/bin/bash' ": \"\${X?it${q}s gone}\"" "echo \"\${y:-the box${q}s}\"" "r=\${r:-\"it isn${q}t\"}" \
+        "# \"\${X?it${q}s}\" in a comment" 'echo "${y:+fine}"' > "$WORK/quote-standin.sh"
+    found=$(quote_in_expansion "$WORK/quote-standin.sh" | cut -d: -f1 | tr '\n' ' ')
+    [ "$found" = "2 3 " ] || fail "check 5's quote rule finds lines '$found' of its stand-in, not '2 3 '"
+    if [ "$FAILS" = "$mark" ]; then pass "$nscripts scripts parse (/bin/bash -n, macOS's bash $(/bin/bash -c 'echo ${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}'), and sh -n for /bin/sh ones), with no single quote in an expansion's word; a stand-in's two are found"; fi
 }
 check_scripts_parse
 
@@ -292,10 +315,10 @@ check_hwtest_prompts() {
     body=$(sed -n '/^act() {/,/^}/p' "$H")
     [ "$(printf '%s\n' "$body" | grep -oE '(^|[^a-z])printf ' | wc -l | tr -d ' ')" = 1 ] || fail "hwtest's act() prints its two lines with more than one printf"
     # Nothing else prints a '>>>' line but the one that ends the steps at the box, which waits for nothing.
-    local other="^[0-9]+:#|printf '>>> %s|^[0-9]+: *echo \">>> That's all the steps at the box\.\"$"
+    local other="^[0-9]+:#|printf '>>> %s|^[0-9]+: *echo \">>> That's all the steps at the \\\$UNIT\.\"$"
     grep -nE '>>>' "$H" | grep -vE "$other" >/dev/null && fail "hwtest prints a '>>>' line outside act(): $(grep -nE '>>>' "$H" | grep -vE "$other" | head -1)"
-    [ "$(grep -cE '^ *echo ">>> That'"'"'s all the steps at the box\."$' "$H")" = 1 ] || fail "hwtest doesn't end its steps at the box with one '>>> That's all the steps at the box.' line"
-    # No up-front list and no Enter gate (goal 2): the first step's own wait is the gate.
+    [ "$(grep -cE '^ *echo ">>> That'"'"'s all the steps at the \$UNIT\."$' "$H")" = 1 ] || fail "hwtest doesn't end its steps at the box with one '>>> That's all the steps at the \$UNIT.' line"
+    # No up-front list and no Return gate (goal 2): the first step's own wait is the gate.
     old=$(grep -nE 'PROMPT|ack_wait|READY_FILE|HWTEST_AT_BOX|physical_plan|at_box_gate|read -r -t' "$H" | grep -vE '^[0-9]+: *#' || true)
     [ -z "$old" ] || fail "hwtest still has the old gate or prompt format: $(printf '%s\n' "$old" | head -1)"
     # The prompt ids at every call of act.
@@ -306,19 +329,23 @@ check_hwtest_prompts() {
         [ "$w" -ge 300 ] || fail "hwtest waits $w s for a person: under 300 s"
     done
     # Its dividers, indented two spaces so they can't be taken for validate's: `  == Step N. <name> (<time>)`,
-    # numbered from 1 in order, and `  == summary (...)`. Its header names the step with the steps at the box.
-    local divs steps atbox
+    # numbered from 1 in order, and `  == summary (...)`. Its header names the step with the steps at the box, in
+    # one line of the source (the shared body's; its times come from the device block). "box" or "mixer" is the
+    # device block's UNIT, written $UNIT in the divider and the header.
+    local divs steps atbox unit
+    unit=$(sed -n '/^# =====/,/^# =====/p' "$H" | sed -nE 's/^UNIT=([a-z]+) .*/\1/p')
+    case "$unit" in box | mixer) ;; *) fail "hwtest's device block sets no UNIT of box or mixer: '$unit'" ;; esac
     divs=$(grep -nE '^ *echo " *==' "$H" || true)
     [ -n "$divs" ] || fail "hwtest prints no dividers"
     printf '%s\n' "$divs" | grep -vqE '^[0-9]+: *echo "  == (Step [0-9]+\. [^ ].* \(\$\(date \+%H:%M:%S\)\)|summary \(.*\))"$' &&
         fail "hwtest has a divider that isn't '  == Step N. <name> (<time>)' or '  == summary (...)': $(printf '%s\n' "$divs" | grep -vE '^[0-9]+: *echo "  == (Step [0-9]+\. [^ ].* \(\$\(date \+%H:%M:%S\)\)|summary \(.*\))"$' | head -1)"
     steps=$(printf '%s\n' "$divs" | grep -oE '== Step [0-9]+' | grep -oE '[0-9]+$' | tr '\n' ' ')
     [ "$steps" = "$(seq 1 $(printf '%s' "$steps" | wc -w) | tr '\n' ' ')" ] || fail "hwtest's steps aren't numbered 1, 2, ... in order: $steps"
-    atbox=$(printf '%s\n' "$divs" | grep -oE '== Step [0-9]+\. steps at the box' | grep -oE '[0-9]+' || true)
-    if [ -z "$atbox" ]; then fail "hwtest has no '  == Step N. steps at the box' divider"
+    atbox=$(printf '%s\n' "$divs" | grep -oE '== Step [0-9]+\. steps at the \$UNIT' | grep -oE '[0-9]+' || true)
+    if [ -z "$atbox" ]; then fail "hwtest has no '  == Step N. steps at the \$UNIT' divider"
     else
-        [ "$(grep -cE "The steps at the box come last, in step $atbox[:,]" "$H")" = 2 ] ||
-            fail "hwtest's header doesn't say, with and without the loopback, that the steps at the box are in step $atbox"
+        [ "$(grep -cE "The steps at the \\\$UNIT come last, in step $atbox, " "$H")" = 1 ] ||
+            fail "hwtest's header doesn't say in one line of its source that the steps at the $unit are in step $atbox"
     fi
     # The test kit's prompts (tools/kit/sl3kit.sh), in each language: the same two lines from its act(), each
     # language's from one printf; no '>>>' line printed elsewhere; and 300 s for a person unless a test says less.
@@ -336,9 +363,54 @@ check_hwtest_prompts() {
     [ "$(sed -n '/^act() {/,/^}/p' "$K" | grep -oE '(^|[^a-z])printf ' | wc -l | tr -d ' ')" = 2 ] || fail "the kit's act() doesn't print each language's prompt with one printf"
     grep -nE '>>>' "$K" | grep -vE "^[0-9]+:#|printf '>>> %s" >/dev/null && fail "the kit prints a '>>>' line outside act()"
     grep -q 'WAIT_S=${SL3KIT_WAIT_S:-300}' "$K" || fail "the kit's waits for a person aren't 300 s by default"
-    if [ "$FAILS" = "$mark" ]; then pass "hwtest's and the kit's prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') hwtest act calls with stable ids; no gate or step list; every wait 300 s or more; $(printf '%s\n' "$steps" | wc -w | tr -d ' ') indented steps, the steps at the box in step $atbox"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's and the kit's prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') hwtest act calls with stable ids; no gate or step list; every wait 300 s or more; $(printf '%s\n' "$steps" | wc -w | tr -d ' ') indented steps, the steps at the $unit in step $atbox, named in one header line"; fi
 }
 check_hwtest_prompts
+
+# 11, continued. The record names: every name hwtest records under is in tools/hwtest-tests.txt, the list the four
+# drivers share. hwtest_record_names <hwtest> prints each name it records under, one a line: the literal ones, and
+# the values of the variables it records under ($t, from its SKIP loops' lists and PHYSICAL_TESTS; $name, from its
+# assignments). A record under any other variable prints "?<variable>", which no list holds.
+hwtest_record_names() {
+    local h=$1
+    # The literal names, and the variables.
+    grep -oE '(^|[^[:alnum:]_])record (PASS|FAIL|SKIP) "[^"]*"' "$h" | sed -E 's/.*record (PASS|FAIL|SKIP) "//; s/"$//' |
+        while IFS= read -r n; do
+            case "$n" in
+                '$t'|'$name') ;;
+                *'$'*) printf '?%s\n' "$n" ;;
+                *) printf '%s\n' "$n" ;;
+            esac
+        done
+    # $t: the quoted strings of every `for t in "..."` list and of PHYSICAL_TESTS.
+    { grep -E '^ *for t in "[^$]' "$h" | sed -E 's/^ *for t in //; s/; *do.*$//'
+      grep -E 'PHYSICAL_TESTS\+?=\(' "$h" | sed -E 's/.*PHYSICAL_TESTS\+?=\(//; s/\).*$//'; } | grep -oE '"[^"$]+"' | tr -d '"'
+    # $name: its assignments.
+    sed -nE 's/^ *name="([^"$]+)" *$/\1/p' "$h"
+}
+check_hwtest_record_names() {
+    local mark=$FAILS L="$ROOT/tools/hwtest-tests.txt" H="$ROOT/tools/hwtest.sh" caps names dup bad n
+    [ -f "$L" ] || { fail "tools/hwtest-tests.txt is missing"; return; }
+    # The list: each line a name and one capability its header defines, no name twice.
+    caps=$(sed -nE 's/^#   ([a-z][a-z-]*)  +[^ ].*/\1/p' "$L")
+    names=$(grep -vE '^(#|$)' "$L" | sed -E 's/ [^ ]+$//')
+    bad=$(grep -vE '^(#|$)' "$L" | awk '{ print $NF }' | grep -vxF -f <(printf '%s\n' "$caps") || true)
+    [ -z "$bad" ] || fail "tools/hwtest-tests.txt gives a capability its header doesn't define: $(printf '%s\n' "$bad" | sort -u | tr '\n' ' ')"
+    dup=$(printf '%s\n' "$names" | sort | uniq -d)
+    [ -z "$dup" ] || fail "tools/hwtest-tests.txt lists a name twice: $(printf '%s\n' "$dup" | head -1)"
+    # hwtest's names, each in the list.
+    bad=$(hwtest_record_names "$H" | sort -u | grep -vxF -f <(printf '%s\n' "$names") || true)
+    [ -z "$bad" ] || fail "hwtest records a name tools/hwtest-tests.txt doesn't list: $(printf '%s\n' "$bad" | tr '\n' '|' | sed 's/|$//')"
+    n=$(hwtest_record_names "$H" | sort -u | wc -l | tr -d ' ')
+    # A stand-in: a literal, a looped and an assigned name that aren't listed must each be found.
+    printf '%s\n' 'record PASS "status"' 'record FAIL "a stand-in name"' 'for t in "status" "a looped stand-in"; do' \
+        '    record SKIP "$t" "x"' 'done' '    name="an assigned stand-in"' 'record PASS "$name"' 'record PASS "$other"' > "$WORK/hwtest-standin.sh"
+    bad=$(hwtest_record_names "$WORK/hwtest-standin.sh" | sort -u | grep -vxF -f <(printf '%s\n' "$names") | tr '\n' '|')
+    [ "$bad" = '?$other|a looped stand-in|a stand-in name|an assigned stand-in|' ] ||
+        fail "check 11's record-name rule misses an unlisted name in a stand-in hwtest: found '$bad'"
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's $n record names are all in tools/hwtest-tests.txt ($(printf '%s\n' "$names" | wc -l | tr -d ' ') shared names, each with a defined capability); a stand-in's unlisted names are found"; fi
+}
+check_hwtest_record_names
 # Each recorder, run with stand-ins for what it writes to: `true && <it> PASS ... || <it> FAIL ...` must record
 # one result, and `false && ...` one FAIL. hwtest's with no progress label open and with one.
 check_recorders() {
@@ -358,19 +430,22 @@ check_recorders() {
           cut -f1,2 "$tmp/results.txt" | tr '\t' '|')
     [ "$out" = "DONE|k.a" ] || fail "the kit's record() doesn't return 0: $(printf '%s' "$out" | tr '\n' ' ')"
     out=$(RESULTS=(); US=$'\x1f'
-          eval "$(sed -n '/^result() {/,/^}/p' "$ROOT/tools/validate.sh")"
+          eval "$(sed -n '/^result() {/,/^}/p; /^wrap() {/,/^}/p' "$ROOT/tools/validate.sh")"
           { true && result PASS v || result FAIL v; } >/dev/null
           printf '%s\n' "${RESULTS[@]}" | tr "$US" '|')
     [ "$out" = "PASS|v|" ] || fail "validate's result() doesn't return 0: $(printf '%s' "$out" | tr '\n' ' ')"
-    # validate's summary, from hwtest-results.txt's lines: a detail with a "|" in it, failed and skipped.
-    printf '%s\n' "FAIL|check with the box unplugged|./flash --check | grep 'not found': exit 1|debug build, 48000 Hz" \
+    # validate's summary, from hwtest-results.txt's lines: a detail with a "|" in it, failed and skipped; and a step's
+    # detail longer than a line, wrapped onto an indented line, not cut.
+    printf '%s\n' "FAIL|check while unplugged|./flash --check | grep 'not found': exit 1|debug build, 48000 Hz" \
         "SKIP|a skipped test|a | b|debug build, 48000 Hz" > "$tmp/hwtest-results.txt"
-    out=$(RUN=$tmp; US=$'\x1f'; RESULTS=("PASS${US}tools built${US}"); fail=0; SERATO=Serato; SERATO_STEP=1
+    out=$(RUN=$tmp; US=$'\x1f'; fail=1; SERATO=Serato; SERATO_STEP=1
+          RESULTS=("PASS${US}tools built${US}" "FAIL${US}a long step${US}$(printf 'word%02d ' $(seq 1 24))/Applications/_A Long Name.app")
+          eval "$(sed -n '/^wrap() {/,/^}/p' "$ROOT/tools/validate.sh")"
           eval "$(sed -n '/^H="\$RUN\/hwtest-results.txt"$/,/^\[ -n "\$nt" \]/p' "$ROOT/tools/validate.sh")")
-    want=$'Failed:\n  hwtest (debug build, 48000 Hz), check with the box unplugged: ./flash --check | grep \'not found\': exit 1\nNot tested:\n  a skipped test: a | b'
-    [ "$out" = "$want" ] || fail "validate's summary doesn't print a hwtest detail with a '|' whole: $(printf '%s' "$out" | tr '\n' '/')"
+    want=$'Failed:\n  a long step: word01 word02 word03 word04 word05 word06 word07 word08 word09 word10 word11 word12 word13 word14 word15\n      word16 word17 word18 word19 word20 word21 word22 word23 word24 /Applications/_A Long Name.app\n  hwtest (debug build, 48000 Hz), check while unplugged: ./flash --check | grep \'not found\': exit 1\nNot tested:\n  a skipped test: a | b'
+    [ "$out" = "$want" ] || fail "validate's summary doesn't print a hwtest detail with a '|' whole, or a long detail wrapped whole: $(printf '%s' "$out" | tr '\n' '/')"
     rm -rf "$tmp"
-    if [ "$FAILS" = "$mark" ]; then pass "hwtest's record(), the kit's record() and validate's result() return 0: 'cond && record PASS || record FAIL' records one result, a label open or not; validate's summary prints a hwtest detail with a '|' whole"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's record(), the kit's record() and validate's result() return 0: 'cond && record PASS || record FAIL' records one result, a label open or not; validate's summary prints a hwtest detail with a '|' whole, and a long detail wrapped, not cut"; fi
 }
 check_recorders
 
@@ -411,7 +486,7 @@ check_launchers_clear() {
         n=$((n + 1)); name=${f#"$TOP"/}
         # Every bash it runs is macOS's own, /bin/bash, the one the checks here parse and run with.
         grep -v '^[[:space:]]*#' "$f" | grep -qE '(^|[^/[:alnum:]_.-])bash([[:space:]]|$)' && fail "$name runs bash from PATH, not /bin/bash"
-        # Its closing "Press ENTER" read: at the end of input (stdin closed, or run from a script) it still exits 0.
+        # Its closing "Press Return" read: at the end of input (stdin closed, or run from a script) it still exits 0.
         last=$(grep -v '^[[:space:]]*$' "$f" | tail -n 1)
         case $last in (read\ *) case $last in (*'|| true') ;; (*) fail "$name: its closing read isn't followed by || true, so it exits 1 at the end of input" ;; esac ;; esac
         grep -qE '^[[:space:]]*clear([[:space:]]|$)' "$f" || continue   # no screen clear (the SL 2's and SL 3's firmware launchers): nothing to stop on
@@ -480,8 +555,17 @@ check_layout() {
 if [ -f "$ZIP" ]; then check_layout; fi
 
 # 15. The shared phrases: no tracked file holds a retired phrase (docs/PHRASES.md, its "retired:" list).
+# PHRASES_WRAPPED: an awk program printing file:line for each retired phrase (the file PF, one a line) that
+# starts on a line and ends on the next. The next line's indent and comment marker (#, //, *, <!--, >) are
+# dropped and the two joined with a space, case ignored; a phrase whole on either line is left to grep.
+PHRASES_WRAPPED='BEGIN { while ((getline l < PF) > 0) p[++n] = tolower(l) }
+    FNR == 1 { prev = "" }
+    { cur = tolower($0); sub(/^[ \t]*(#+|\/\/+|\*|<!--|>)?[ \t]*/, "", cur)
+      if (prev != "" && cur != "") { j = prev " " cur
+          for (i = 1; i <= n; i++) if (index(j, p[i]) && !index(prev, p[i]) && !index(cur, p[i])) print FILENAME ":" (FNR - 1) }
+      prev = tolower($0); sub(/[ \t]+$/, "", prev) }'
 check_phrases() {
-    local list phrase hits args=()
+    local list phrase hits args=() tmp out want
     if ! (cd "$ROOT" && git ls-files --error-unmatch docs/PHRASES.md >/dev/null 2>&1); then
         fail "docs/PHRASES.md isn't a file git tracks in $ROOT"; return
     fi
@@ -489,11 +573,27 @@ check_phrases() {
     list=$(sed -n '/^<!-- retired:/,$ s/^- "\(.*\)"$/\1/p' "$ROOT/docs/PHRASES.md")
     if [ -z "$list" ]; then fail "docs/PHRASES.md has no retired list (- \"<text>\" lines after its retired: comment)"; return; fi
     while IFS= read -r phrase; do args+=(-e "$phrase"); done <<< "$list"
+    tmp=$(mktemp -d)
+    printf '%s\n' "$list" > "$tmp/retired.txt"
+    # The wrapped-phrase search, tried first on a stand-in: a phrase wrapped in a comment, in an indented
+    # text, whole on a line (grep's), and two lines with none.
+    printf '%s\n' 'x' '# It was a stand-in' '# PHRASE for the test, then' '    Never a stand-in phrase for the test.' 'a b' \
+        '  a stand-in' '  phrase for the test' 'c' > "$tmp/stand-in.txt"
+    out=$(cd "$tmp" && printf 'a stand-in phrase for the test\n' > one.txt && LC_ALL=en_US.UTF-8 awk -v PF=one.txt "$PHRASES_WRAPPED" stand-in.txt)
+    want=$'stand-in.txt:2\nstand-in.txt:6'
+    [ "$out" = "$want" ] || fail "check 15's wrapped-phrase search, on a stand-in, gave $(printf '%s' "$out" | tr '\n' ' '), not $(printf '%s' "$want" | tr '\n' ' ')"
     # Every tracked text file but those that quote history (UPSTREAM.md at the top or in docs/, wherever a
     # driver keeps it), searched for all of them at once.
     hits=$(cd "$ROOT" && git ls-files -z -- . ':(exclude)docs/PHRASES.md' ':(exclude)CHANGELOG.md' ':(exclude)UPSTREAM.md' \
         ':(exclude)docs/UPSTREAM.md' \
         | xargs -0 grep -HIinF "${args[@]}" -- 2>/dev/null | cut -d: -f1,2 || true)
+    # The same files, text only, for a phrase wrapped onto the next line.
+    hits=$(printf '%s\n' "$hits"
+           cd "$ROOT" && git ls-files -z -- . ':(exclude)docs/PHRASES.md' ':(exclude)CHANGELOG.md' ':(exclude)UPSTREAM.md' \
+               ':(exclude)docs/UPSTREAM.md' | xargs -0 grep -Il --null '' -- \
+               | LC_ALL=en_US.UTF-8 xargs -0 awk -v PF="$tmp/retired.txt" "$PHRASES_WRAPPED" || true)
+    hits=$(printf '%s\n' "$hits" | grep -v '^$' | sort -t: -k1,1 -k2,2n -u || true)
+    rm -rf "$tmp"
     if [ -n "$hits" ]; then
         fail "a retired phrase (docs/PHRASES.md) at $(printf '%s\n' "$hits" | wc -l | tr -d ' ') places: $(printf '%s\n' "$hits" | tr '\n' ' ')"
     else

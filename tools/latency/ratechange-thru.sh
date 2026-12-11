@@ -12,7 +12,7 @@ S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
 DEV=${SL_DEVICE:-SL 3}                       # CoreAudio device name (substring)
 PANEL=${SL_PANEL:-$S/../../sl3panel}         # the device's status tool (make panel)
-THRU=${SL_THRU_PATTERN:-Mode: ANALOG THRU}   # a status line per deck on analogue thru
+THRU=${SL_THRU_PATTERN:-Mode: ANALOG THRU}   # a status line per deck on analogue thru (grep -E)
 NDECKS=${SL_NDECKS:-3}
 RATES=${SL_RATES:-48000 44100}               # the rates the device takes
 SUBSYS=${SL_LOG_SUBSYSTEM:-com.rane.sl3}     # the driver's os_log subsystem
@@ -24,7 +24,7 @@ rate=$("$B/setrate" "$DEV" 2>/dev/null | grep -oE '[0-9]{5,6}' | head -1)
 [ -x "$PANEL" ] || { echo "not run: no status tool at $PANEL (make panel)"; exit 2; }
 other=$(for r in $RATES; do [ "$r" != "$rate" ] && echo "$r"; done | head -1)
 [ -n "$other" ] || { echo "not run: no other rate than $rate in \"$RATES\""; exit 2; }
-thru_count() { "$PANEL" status 2>/dev/null | grep -c "$THRU"; }
+thru_count() { "$PANEL" status 2>/dev/null | grep -cE "$THRU"; }
 echo "$DEV at $rate Hz (read once); changing to $other Hz mid-stream, then back"
 start=$(date '+%Y-%m-%d %H:%M:%S')
 

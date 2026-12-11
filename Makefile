@@ -98,7 +98,7 @@ validate: panel apitest latency dump flash
 #   make hwtest ARGS="--loopback"   with the loopback cable in (Left Deck Out L to In L); add
 #                                   --no-physical to skip the steps that need someone at the box
 #                                   (each deck's LINE/PHONO switch, unplug and replug)
-hwtest: panel apitest latency
+hwtest: panel apitest latency flash
 	tools/hwtest.sh $(ARGS)
 
 clean:
